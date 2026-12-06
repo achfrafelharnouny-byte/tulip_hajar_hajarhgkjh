@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Tulip Studio — For Hajar</title>
+  <style>
+    :root {
+      --panel: rgba(22, 18, 31, .78);
+      --line: rgba(255,255,255,.14);
+      --text: #fff8fc;
+      --muted: #d7c8d5;
+      --accent: #ff9fc9;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+      color: var(--text);
+      background: radial-gradient(ellipse at 50% 35%, #38233d 0%, #171323 48%, #090912 100%);
+    }
+    #scene { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+    .topbar {
+      position: fixed; z-index: 5; top: 18px; left: 50%; transform: translateX(-50%);
+      text-align: center; width: min(90vw, 600px); pointer-events: none;
+      text-shadow: 0 2px 16px rgba(0,0,0,.55);
+    }
+    .topbar h1 { margin: 0; font-size: clamp(22px, 4vw, 34px); letter-spacing: .04em; font-weight: 650; }
+    .topbar p { margin: 7px 0 0; color: #f0d9e8; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+    .panel {
+      position: fixed; z-index: 6; left: 18px; top: 18px; bottom: 18px; width: min(290px, calc(100vw - 36px));
+      padding: 18px; overflow-y: auto; border: 1px solid var(--line); border-radius: 20px;
+      background: var(--panel); backdrop-filter: blur(18px); box-shadow: 0 18px 60px rgba(0,0,0,.3);
+      transition: transform .28s ease, opacity .28s ease;
+    }
+    .panel.hidden { transform: translateX(calc(-100% - 28px)); opacity: 0; pointer-events: none; }
+    .panel h2 { font-size: 13px; margin: 0 0 15px; color: #ffd9eb; letter-spacing: .13em; text-transform: uppercase; }
+    .group { margin: 0 0 18px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .group:last-child { border: 0; margin-bottom: 0; padding-bottom: 0; }
+    .labelrow { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 9px; color: var(--muted); font-size: 12px; }
+    .swatches { display: flex; gap: 9px; flex-wrap: wrap; }
+    .swatch {
+      width: 27px; height: 27px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.45);
+      cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.25);
+    }
+    .swatch[aria-pressed="true"] { outline: 2px solid white; outline-offset: 3px; }
+    button, select, input[type="range"] { font: inherit; }
+    .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1px solid var(--line); border-radius: 999px; color: var(--text);
+      background: rgba(255,255,255,.09); padding: 9px 12px; font-size: 12px; cursor: pointer;
+      transition: background .2s, transform .2s, border-color .2s;
+    }
+    .btn:hover { background: rgba(255,255,255,.17); transform: translateY(-1px); }
+    .btn.active { background: rgba(255,159,201,.23); border-color: rgba(255,159,201,.75); }
+    .btn.primary { background: linear-gradient(135deg, #d85f9b, #9867c9); border: 0; }
+    select {
+      width: 100%; color: white; border: 1px solid var(--line); border-radius: 10px;
+      background: #30253a; padding: 9px 10px; outline: none;
+    }
+    input[type="range"] { width: 100%; accent-color: #ff9fc9; cursor: pointer; }
+    .hint { color: #c9b8c9; font-size: 11px; line-height: 1.5; margin: 9px 0 0; }
+    .toggle {
+      position: fixed; z-index: 8; left: 18px; bottom: 18px; border-radius: 999px;
+      border: 1px solid var(--line); color: white; background: rgba(24,18,34,.78);
+      backdrop-filter: blur(12px); padding: 10px 14px; cursor: pointer;
+    }
+    .dedication {
+      position: fixed; z-index: 4; left: 50%; bottom: 25px; transform: translateX(-50%);
+      color: #ffe2ef; font-family: Georgia, serif; font-size: clamp(17px, 3vw, 24px);
+      font-style: italic; letter-spacing: .04em; text-align: center; pointer-events: none;
+      text-shadow: 0 2px 18px rgba(0,0,0,.7);
+    }
+    .status {
+      position: fixed; z-index: 4; right: 18px; bottom: 18px; color: #e8d7e6;
+      font-size: 11px; letter-spacing: .08em; opacity: .75; text-align: right; pointer-events: none;
+    }
+    @media (max-width: 650px) {
+      .panel { top: 75px; bottom: 65px; width: min(275px, calc(100vw - 30px)); left: 15px; padding: 15px; }
+      .toggle { left: 15px; bottom: 12px; }
+      .dedication { bottom: 18px; left: auto; right: 15px; transform: none; max-width: 58vw; font-size: 17px; }
+      .status { display: none; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <header class="topbar">
+    <h1>For Hajar <span aria-hidden="true">✿</span></h1>
+    <p>A little garden made with love</p>
+  </header>
+
+  <aside class="panel" id="panel">
+    <h2>Tulip studio</h2>
+
+    <section class="group">
+      <div class="labelrow"><span>Flower colour</span><span id="colourName">Rose</span></div>
+      <div class="swatches" id="swatches">
+        <button class="swatch" data-colour="#e95b91" style="background:#e95b91" aria-label="Rose" aria-pressed="true"></button>
+        <button class="swatch" data-colour="#e95b62" style="background:#e95b62" aria-label="Coral" aria-pressed="false"></button>
+        <button class="swatch" data-colour="#a77be8" style="background:#a77be8" aria-label="Lilac" aria-pressed="false"></button>
+        <button class="swatch" data-colour="#f2b9d1" style="background:#f2b9d1" aria-label="Blush" aria-pressed="false"></button>
+        <button class="swatch" data-colour="#f2c75c" style="background:#f2c75c" aria-label="Golden" aria-pressed="false"></button>
+        <button class="swatch" data-colour="#f4f0e9" style="background:#f4f0e9" aria-label="Ivory" aria-pressed="false"></button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="labelrow"><span>Garden mood</span></div>
+      <select id="mood">
+        <option value="dreamy">Dreamy dusk</option>
+        <option value="sunset">Soft sunset</option>
+        <option value="midnight">Midnight garden</option>
+        <option value="spring">Spring morning</option>
+      </select>
+    </section>
+
+    <section class="group">
+      <div class="labelrow"><span>Arrangement</span></div>
+      <div class="btnrow">
+        <button class="btn active" id="singleBtn">Single tulip</button>
+        <button class="btn" id="bouquetBtn">Bouquet</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="labelrow"><span>Glow</span><span id="glowValue">55%</span></div>
+      <input id="glow" type="range" min="0" max="100" value="55" />
+      <div class="labelrow" style="margin-top:13px"><span>Breeze</span><span id="breezeValue">35%</span></div>
+      <input id="breeze" type="range" min="0" max="100" value="35" />
+    </section>
+
+    <section class="group">
+      <div class="labelrow"><span>Little interactions</span></div>
+      <div class="btnrow">
+        <button class="btn" id="peekBtn">Peek inside</button>
+        <button class="btn" id="spinBtn">Pause spin</button>
+        <button class="btn" id="resetBtn">Reset view</button>
+      </div>
+      <p class="hint">Drag to orbit, scroll or pinch to zoom. Tap “Peek inside” to open the petals a little.</p>
+    </section>
+
+    <section class="group">
+      <div class="labelrow"><span>Dedication</span></div>
+      <p class="hint">for youu hajaarr~💗</p>
+    </section>
+  </aside>
+
+  <button class="toggle" id="togglePanel">Hide controls</button>
+  <div class="dedication">for youu hajaarr~💗</div>
+  <div class="status">DRAG TO EXPLORE · A SMALL GIFT</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const canvas = document.querySelector('#scene');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x171323, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 2.2, 8.7);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 4;
+    controls.maxDistance = 14;
+    controls.target.set(0, 1.75, 0);
+
+    scene.add(new THREE.HemisphereLight(0xffe5f1, 0x263323, 2.0));
+    const keyLight = new THREE.DirectionalLight(0xffd5e7, 3.0);
+    keyLight.position.set(4, 7, 5);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight(0xb18cff, 22, 18);
+    rimLight.position.set(-4, 3, -3);
+    scene.add(rimLight);
+    const frontLight = new THREE.PointLight(0xffa9c9, 10, 12);
+    frontLight.position.set(0, 3, 5);
+    scene.add(frontLight);
+
+    // A softly lit circular floor.
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(30, 80),
+      new THREE.MeshStandardMaterial({ color: 0x171323, roughness: 0.95, metalness: 0 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.04;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const garden = new THREE.Group();
+    scene.add(garden);
+
+    const state = {
+      colour: new THREE.Color('#e95b91'),
+      glow: 0.55,
+      breeze: 0.35,
+      peek: false,
+      spinning: true,
+      bouquet: false,
+      time: 0,
+      flowers: []
+    };
+
+    const palettes = {
+      dreamy: { bg: 0x171323, fog: 0x171323, hemi: 0xffe5f1, rim: 0xb18cff },
+      sunset: { bg: 0x291725, fog: 0x291725, hemi: 0xffd2b1, rim: 0xff8c79 },
+      midnight: { bg: 0x090e20, fog: 0x090e20, hemi: 0xc8d5ff, rim: 0x718cff },
+      spring: { bg: 0x18251e, fog: 0x18251e, hemi: 0xe4ffd7, rim: 0x8de0b1 }
+    };
+
+    function makePetalGeometry() {
+      const positions = [], uvs = [], indices = [];
+      const rows = 18, cols = 16;
+      for (let i = 0; i <= rows; i++) {
+        const v = i / rows;
+        for (let j = 0; j <= cols; j++) {
+          const u = j / cols;
+          const x = (u - 0.5) * (0.42 + 0.12 * v);
+          const y = v * 1.05;
+          const z = 0.16 * Math.sin(v * Math.PI) - 0.22 * v * v + 0.12 * Math.pow(Math.abs(u - 0.5) * 2, 2) * v;
+          positions.push(x, y, z);
+          uvs.push(u, v);
+        }
+      }
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const a = i * (cols + 1) + j;
+          const b = a + cols + 1;
+          indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      return geometry;
+    }
+
+    const petalGeometry = makePetalGeometry();
+
+    function petalMaterial(colour) {
+      return new THREE.MeshPhysicalMaterial({
+        color: colour,
+        roughness: 0.34,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.25,
+        sheen: 0.45,
+        sheenColor: new THREE.Color(0xffd5e7),
+        emissive: colour,
+        emissiveIntensity: state.glow * 0.13
+      });
+    }
+
+    function makeLeafMaterial() {
+      return new THREE.MeshStandardMaterial({
+        color: 0x34784b, roughness: 0.48, side: THREE.DoubleSide,
+        emissive: 0x12391d, emissiveIntensity: 0.08
+      });
+    }
+
+    function createLeaf(height, angle, scale = 1) {
+      const leafGeo = new THREE.ShapeGeometry(new THREE.Shape());
+      leafGeo.dispose();
+      const group = new THREE.Group();
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.28, height * 0.55, 0.03),
+        new THREE.Vector3(0.06, height, 0)
+      );
+      const points = curve.getPoints(24);
+      const verts = [], uvs = [], ids = [];
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24;
+        const p = points[i];
+        const width = Math.sin(Math.PI * t) * 0.19 * scale;
+        verts.push(p.x - width, p.y, p.z);
+        verts.push(p.x + width, p.y, p.z);
+        uvs.push(0, t, 1, t);
+        if (i < 24) {
+          const k = i * 2;
+          ids.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(ids);
+      geo.computeVertexNormals();
+      const leaf = new THREE.Mesh(geo, makeLeafMaterial());
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      group.add(leaf);
+      group.rotation.y = angle;
+      return group;
+    }
+
+    function createFlower(x, z, scale = 1, lean = 0) {
+      const root = new THREE.Group();
+      root.position.set(x, 0, z);
+      root.scale.setScalar(scale);
+      root.rotation.z = lean;
+      garden.add(root);
+
+      const stemHeight = 2.15;
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.065, stemHeight, 12),
+        new THREE.MeshStandardMaterial({ color: 0x28633d, roughness: 0.7 })
+      );
+      stem.position.y = stemHeight / 2;
+      stem.castShadow = true;
+      root.add(stem);
+
+      const leaf1 = createLeaf(1.2, -0.5, 1.0);
+      leaf1.position.set(0, 0.35, 0.02);
+      root.add(leaf1);
+      const leaf2 = createLeaf(0.95, 2.2, 0.82);
+      leaf2.position.set(0.01, 0.72, -0.01);
+      root.add(leaf2);
+
+      const head = new THREE.Group();
+      head.position.y = stemHeight - 0.05;
+      root.add(head);
+
+      const petals = [];
+      const petalCount = 6;
+      for (let i = 0; i < petalCount; i++) {
+        const pivot = new THREE.Group();
+        const angle = (i / petalCount) * Math.PI * 2;
+        pivot.rotation.y = angle;
+        const petal = new THREE.Mesh(petalGeometry, petalMaterial(state.colour));
+        petal.position.y = 0;
+        petal.rotation.x = -0.16;
+        petal.castShadow = true;
+        petal.receiveShadow = true;
+        pivot.add(petal);
+        head.add(pivot);
+        petals.push(pivot);
+      }
+
+      const centre = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 20, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf6c95d, roughness: 0.6, emissive: 0x8a4c12, emissiveIntensity: 0.15 })
+      );
+      centre.position.y = 0.3;
+      head.add(centre);
+
+      const pistil = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.045, 0.32, 10),
+        new THREE.MeshStandardMaterial({ color: 0xffd978 })
+      );
+      pistil.position.y = 0.43;
+      head.add(pistil);
+
+      state.flowers.push({ root, head, petals, phase: Math.random() * Math.PI * 2, baseY: stemHeight });
+      return root;
+    }
+
+    function clearGarden() {
+      for (const child of [...garden.children]) {
+        child.traverse(obj => {
+          if (obj.geometry && obj.geometry !== petalGeometry) obj.geometry.dispose();
+          if (obj.material) {
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            materials.forEach(m => {
+              if (m.map) m.map.dispose();
+              m.dispose();
+            });
+          }
+        });
+        garden.remove(child);
+      }
+      state.flowers = [];
+    }
+
+    function buildGarden() {
+      clearGarden();
+      if (state.bouquet) {
+        createFlower(-0.95, 0.05, 0.78, -0.06);
+        createFlower(0, -0.16, 1.0, 0.02);
+        createFlower(0.95, 0.08, 0.82, 0.07);
+        createFlower(-0.45, 0.72, 0.68, -0.08);
+        createFlower(0.55, 0.72, 0.7, 0.08);
+      } else {
+        createFlower(0, 0, 1.15, 0);
+      }
+    }
+
+    buildGarden();
+
+    // Tiny floating lights add a gentle magical atmosphere.
+    const sparkleGroup = new THREE.Group();
+    scene.add(sparkleGroup);
+    const sparkleMaterial = new THREE.MeshBasicMaterial({ color: 0xffd5e8, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 70; i++) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.018 + Math.random() * 0.022, 8, 8), sparkleMaterial);
+      dot.position.set((Math.random() - 0.5) * 9, Math.random() * 5.8, (Math.random() - 0.5) * 5);
+      dot.userData.phase = Math.random() * Math.PI * 2;
+      dot.userData.baseY = dot.position.y;
+      sparkleGroup.add(dot);
+    }
+
+    function updateFlowerColour() {
+      for (const flower of state.flowers) {
+        for (const pivot of flower.petals) {
+          const petal = pivot.children[0];
+          petal.material.color.copy(state.colour);
+          petal.material.emissive.copy(state.colour);
+          petal.material.emissiveIntensity = state.glow * 0.13;
+        }
+      }
+    }
+
+    function setMood(name) {
+      const p = palettes[name] || palettes.dreamy;
+      scene.background = new THREE.Color(p.bg);
+      scene.fog.color.setHex(p.fog);
+      scene.children.find(o => o.isHemisphereLight)?.color.setHex(p.hemi);
+      rimLight.color.setHex(p.rim);
+      document.body.style.background = radial-gradient(ellipse at 50% 35%, #38233d 0%, #${p.bg.toString(16).padStart(6,'0')} 55%, #090912 100%);
+    }
+
+    // UI events.
+    const panel = document.querySelector('#panel');
+    document.querySelector('#togglePanel').addEventListener('click', () => {
+      panel.classList.toggle('hidden');
+      document.querySelector('#togglePanel').textContent = panel.classList.contains('hidden') ? 'Show controls' : 'Hide controls';
+    });
+
+    const colourNames = {
+      '#e95b91': 'Rose', '#e95b62': 'Coral', '#a77be8': 'Lilac',
+      '#f2b9d1': 'Blush', '#f2c75c': 'Golden', '#f4f0e9': 'Ivory'
+    };
+    document.querySelectorAll('.swatch').forEach(button => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', 'false'));
+        button.setAttribute('aria-pressed', 'true');
+        const hex = button.dataset.colour;
+        state.colour.set(hex);
+        document.querySelector('#colourName').textContent = colourNames[hex] || 'Custom';
+        updateFlowerColour();
+      });
+    });
+
+    document.querySelector('#mood').addEventListener('change', e => setMood(e.target.value));
+    document.querySelector('#singleBtn').addEventListener('click', () => {
+      state.bouquet = false;
+      document.querySelector('#singleBtn').classList.add('active');
+      document.querySelector('#bouquetBtn').classList.remove('active');
+      buildGarden();
+    });
+    document.querySelector('#bouquetBtn').addEventListener('click', () => {
+      state.bouquet = true;
+      document.querySelector('#bouquetBtn').classList.add('active');
+      document.querySelector('#singleBtn').classList.remove('active');
+      buildGarden();
+    });
+
+    document.querySelector('#glow').addEventListener('input', e => {
+      state.glow = Number(e.target.value) / 100;
+      document.querySelector('#glowValue').textContent = ${e.target.value}%;
+      updateFlowerColour();
+      renderer.toneMappingExposure = 0.9 + state.glow * 0.55;
+    });
+    document.querySelector('#breeze').addEventListener('input', e => {
+      state.breeze = Number(e.target.value) / 100;
+      document.querySelector('#breezeValue').textContent = ${e.target.value}%;
+    });
+
+    const peekBtn = document.querySelector('#peekBtn');
+    peekBtn.addEventListener('click', () => {
+      state.peek = !state.peek;
+      peekBtn.classList.toggle('active', state.peek);
+      peekBtn.textContent = state.peek ? 'Close petals' : 'Peek inside';
+    });
+
+    const spinBtn = document.querySelector('#spinBtn');
+    spinBtn.addEventListener('click', () => {
+      state.spinning = !state.spinning;
+      spinBtn.textContent = state.spinning ? 'Pause spin' : 'Resume spin';
+      spinBtn.classList.toggle('active', !state.spinning);
+    });
+
+    document.querySelector('#resetBtn').addEventListener('click', () => {
+      camera.position.set(0, 2.2, 8.7);
+      controls.target.set(0, 1.75, 0);
+      controls.update();
+      state.spinning = true;
+      spinBtn.textContent = 'Pause spin';
+      spinBtn.classList.remove('active');
+      state.peek = false;
+      peekBtn.textContent = 'Peek inside';
+      peekBtn.classList.remove('active');
+    });
+
+    setMood('dreamy');
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.04);
+      state.time += delta;
+      controls.update();
+
+      for (const flower of state.flowers) {
+        const sway = Math.sin(state.time * 1.25 + flower.phase) * state.breeze * 0.045;
+        flower.root.rotation.z = sway;
+        flower.root.rotation.x = Math.cos(state.time * 0.9 + flower.phase) * state.breeze * 0.018;
+        const open = state.peek ? 0.28 : 0;
+        flower.petals.forEach((pivot, i) => {
+          const target = 0.18 + open + Math.sin(state.time * 0.8 + i * 1.4 + flower.phase) * state.breeze * 0.018;
+          pivot.rotation.x += (target - pivot.rotation.x) * 0.06;
+          pivot.rotation.z = Math.sin(state.time + i) * state.breeze * 0.012;
+        });
+        if (state.spinning) flower.head.rotation.y += delta * 0.12;
+      }
+
+      sparkleGroup.children.forEach(dot => {
+        dot.position.y = dot.userData.baseY + Math.sin(state.time * 0.7 + dot.userData.phase) * 0.12;
+        dot.material.opacity = 0.38 + (Math.sin(state.time * 1.4 + dot.userData.phase) + 1) * 0.25;
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    // Release GPU resources if the page is closed/reloaded.
+    window.addEventListener('beforeunload', () => {
+      controls.dispose();
+      renderer.dispose();
+    });
+  </script>
+</body>
+</html>
